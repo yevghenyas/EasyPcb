@@ -91,6 +91,7 @@ public:
     virtual GraphicalItem* isConnectable(PointF& pPt,BOARD_LEVEL_ID layerId);
     void setParent(GraphicalItem *p,bool bRecalcCoord = true);
     void unsetParent(bool bRecalcCoord = true);
+    virtual GraphicalItem* getParent(){return m_parent;}
     void coordRelativeToAbsolute(float& x,float& y);
     void coordAbsoluteToRelative(float& x,float& y);
     void setType(ITEMS_ORIENTATION t){m_type = t;}

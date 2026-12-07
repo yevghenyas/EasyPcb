@@ -4,7 +4,8 @@
 #include <connectorgraphicalitem.h>
 
 ResultsAutoDlg::ResultsAutoDlg(QWidget *parent,const multimap<QString,SmartPtr<GraphicalItem>>& bestProc,
-                               map<QString,SmartPtr<GraphicalItem>> *vcCons):QDialog(parent)
+                               map<QString,SmartPtr<GraphicalItem>> *vcCons,
+                               set<ITEM_ID>& succededIds):QDialog(parent)
   ,m_BestProc(bestProc)
 {
    if (objectName().isEmpty())
@@ -26,11 +27,12 @@ ResultsAutoDlg::ResultsAutoDlg(QWidget *parent,const multimap<QString,SmartPtr<G
    set<QString> ids;
    for(auto& item:bestProc)
    {
-      //add here code to look for a name of connector in case it has one
-      if(ids.find(item.first) != ids.end())
-          continue;
-      ids.insert(item.first);
       auto con = vcCons->find(item.first);
+      if(succededIds.find(con->second->getID()) == succededIds.end())
+         continue;
+      if(ids.find(item.first) != ids.end())
+         continue;
+      ids.insert(item.first);
       if(con != vcCons->end() && strlen(con->second->getName()) > 0)
       {
          m_pListWidget->addItem(con->second->getName());

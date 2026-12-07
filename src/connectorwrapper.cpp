@@ -50,7 +50,7 @@ void ConnectorWrapper::clearPoint()
    m_tempPoint.setY(-1);
 }
 
-SmartPtr<ConnectorGraphicalItem> ConnectorWrapper::commit()
+SmartPtr<ConnectorGraphicalItem> ConnectorWrapper:: commit()
 {
    //reset all data and return built connector
    SmartPtr<ConnectorGraphicalItem> conItem;
@@ -119,7 +119,7 @@ void ConnectorWrapper::paintForConnector(QPainter& p,QColor& c,int zoom_plus)
          PointF pt2 = m_tempConItem.get() != nullptr
                  ? PointF(m_tempConItem->abs_x(),m_tempConItem->abs_y()) : m_tempPoint;
          DrawWrapper::drawLine(p,c,pt1.x(),pt1.y(),pt2.x(),pt2.y(),
-                            false,width,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
+                            false,m_type == CONNECTOR_TYPE::SIMPLE_RULER ? width/zoom_plus : width,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
       }
    }
    if(m_tempConItem.get() != nullptr)
@@ -190,7 +190,7 @@ bool ConnectorWrapper::isConnecting()
 }
 
 void ConnectorWrapper::paintText(QPainter& p,QColor &c,
-                                 PointF &pt1,
+                                 PointF& pt1,
                                  PointF& pt2,
                                  int zoom_plus)
 {
@@ -205,16 +205,33 @@ void ConnectorWrapper::paintText(QPainter& p,QColor &c,
    QString text = buf;
    float x = (pt1.x() + pt2.x())/2;
    float y = (pt1.y() + pt2.y())/2;
+   cout<<"pt1.x()="<<pt1.x()<<" pt1.y()="<<pt1.y()<<" pt2.x()="<<pt2.x()<<" pt2.y()="<<pt2.y()<<endl;
+   cout<<"pt1.x()="<<pt1.x()<<" pt1.y()="<<pt1.y()<<" pt2.x()="<<pt2.x()<<" pt2.y()="<<pt2.y()<<endl;
    DrawWrapper::drawHorText(p,c,text,textSize,x,y,
                          zoom_plus);
 }
 
 void ConnectorWrapper::paintForSimpleRuler(QPainter& p, QColor& c,int zoom_plus)
 {
+   auto con_zoom = 1;
    if(m_tempItem.get() == nullptr)
       return;
    paintForConnector(p,c,zoom_plus);
    PointF pt1 = m_tempItem->getPoints()->at(0);
    PointF pt2 = m_tempPoint;
    paintText(p,c,pt1,pt2,zoom_plus);
+   auto cross_diff = 0.5f/zoom_plus;
+   PointF ptCross11(pt1.x() - cross_diff,pt1.y() - cross_diff);
+   PointF ptCross12(pt1.x() + cross_diff,pt1.y() + cross_diff);
+   DrawWrapper::drawLine(p,c,ptCross11.x(),ptCross11.y(),ptCross12.x(),ptCross12.y(),false,0.2f/zoom_plus,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
+   PointF ptCross11_2(pt1.x() + cross_diff,pt1.y() - cross_diff);
+   PointF ptCross12_2(pt1.x() - cross_diff,pt1.y() + cross_diff);
+   DrawWrapper::drawLine(p,c,ptCross11_2.x(),ptCross11_2.y(),ptCross12_2.x(),ptCross12_2.y(),false,0.2f/zoom_plus,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
+   PointF ptCross21(pt2.x() - cross_diff,pt2.y() - cross_diff);
+   PointF ptCross22(pt2.x() + cross_diff,pt2.y() + cross_diff);
+   DrawWrapper::drawLine(p,c,ptCross21.x(),ptCross21.y(),ptCross22.x(),ptCross22.y(),false,0.2f/zoom_plus,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
+   PointF ptCross21_2(pt2.x() + cross_diff,pt2.y() - cross_diff);
+   PointF ptCross22_2(pt2.x() - cross_diff,pt2.y() + cross_diff);
+   DrawWrapper::drawLine(p,c,ptCross21_2.x(),ptCross21_2.y(),ptCross22_2.x(),ptCross22_2.y(),false,0.2f/zoom_plus,LINE_STYLE::LINE_SQUARED,zoom_plus,1);
+
 }

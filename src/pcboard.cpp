@@ -469,11 +469,6 @@ void PcBoard::handleConnectorCreation(QMouseEvent* ,bool bMsLeftButton)
                n.append(item.second->getName());
             }
          }
-         auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
-
-
-         if(text != nullptr && !text.isEmpty())
-            p->setName(text.toStdString().c_str());
 
 
          if(p.get() != nullptr)
@@ -483,6 +478,12 @@ void PcBoard::handleConnectorCreation(QMouseEvent* ,bool bMsLeftButton)
 //          else
 //             addGraphicalItemToLevels(p);
          }
+         auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+
+
+         if(text != nullptr && !text.isEmpty())
+            p->setName(text.toStdString().c_str());
+
       }
          //reset properties after commit
       if(m_currMode == MODE_DRAW::MODE_LINE || m_currMode == MODE_DRAW::MODE_VC_CON)
@@ -505,11 +506,9 @@ void PcBoard::mouseReleaseEvent(QMouseEvent *e )
    }   
    else if(m_currMode == MODE_PACK_RECT || m_currMode == MODE_PACK_ROUND)
    {
-      auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
 
       SmartPtr<GraphicalItem> p = m_packWrapper->commit(m_currentLevel,filledPack);
-      if(text != nullptr && !text.isEmpty())
-          p->setName(text.toStdString().c_str());
+
       /*temporarily
       float x =  static_cast<float>((m_RectAndRndCoord[0].x() +  m_RectAndRndCoord[1].x()))/2/m_scaleFactor/PIXELS_PER_MM;
       float y =  static_cast<float>((m_RectAndRndCoord[0].y() +  m_RectAndRndCoord[1].y()))/2/m_scaleFactor/PIXELS_PER_MM;
@@ -527,7 +526,12 @@ void PcBoard::mouseReleaseEvent(QMouseEvent *e )
                                               m_scaleFactor,iNoZoom);
       }
       */
+
       addItemToSchematic(p);
+      auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+      if(text != nullptr && !text.isEmpty())
+          p->setName(text.toStdString().c_str());
+
 //      m_RectAndRndCoord[0] = m_RectAndRndCoord[1] = QPoint(-1,-1);
       m_currMode = MODE_CURSOR;
       m_packWrapper->setTypeByMode(MODE_CURSOR);
@@ -546,8 +550,10 @@ void PcBoard::mouseReleaseEvent(QMouseEvent *e )
       QRect rect;
       if(m_packWrapper->getArea(rect,1))
       {
-         boardLayers.checkSelectForArea(rect.topLeft(),
-                  rect.bottomRight(),
+         bool bSwapTopAndBottom = rect.topLeft().x() > rect.bottomRight().x() &&
+                                  rect.topLeft().y() > rect.bottomRight().y();
+         boardLayers.checkSelectForArea(bSwapTopAndBottom ? rect.bottomRight() : rect.topLeft(),
+                                        bSwapTopAndBottom ? rect.topLeft() : rect.bottomRight(),
                   m_mapOfSelItems);
       }
 /*trmporarily
@@ -734,15 +740,15 @@ void PcBoard::processSimpleGraphicalItems(QMouseEvent* e)
       {
          case MODE_PLATE:
          {
-            auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+//            auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
 
-            processPlate(e->x(),e->y(),text == nullptr ? nullptr : &text);
+            processPlate(e->x(),e->y(),nullptr);
             break;
          }
          case MODE_PLATE_RECT:
          {
-            auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
-            processPlateRect(e->x(),e->y(),text);
+//            auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+            processPlateRect(e->x(),e->y(),nullptr);
             break;
          }
          case MODE_MULTIPLATE:
@@ -796,6 +802,10 @@ void PcBoard::processPlate(int x,int y,const QString *name){
                                                     name == nullptr ? nullptr : name->toStdString().c_str());
 //      addGraphicalItemToLevel(m_currentLevel,p);
       addItemToSchematic(p);
+      auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+      if(text != nullptr && text.size() > 0)
+          p->setName(text.toStdString().c_str());
+
       repaint();
    }
 }
@@ -831,6 +841,7 @@ void PcBoard::processMultiPlate(int x, int y)
       if(res == QDialog::Accepted)
       {
          p->setName(name);
+         static_cast<MultiplateGraphicalItem*>(p.get())->setAsParent(true,true);
          addItemToSchematic(p);
          repaint();
       }
@@ -1643,6 +1654,10 @@ void PcBoard::processPlateRect(int x,int y,const QString& name)
 */
 
       addItemToSchematic(p);
+      auto text = MyInputDialog::getText(this,tr("Item name"),tr("Name"));
+      if(text != nullptr && text.size() > 0)
+          p->setName(text.toStdString().c_str());
+
       repaint();
    }
 }
@@ -2081,6 +2096,7 @@ void PcBoard ::constructPcbLayout()
    auto vcCons = layerVC->getConnectItemsInLevel();
    ConMap levelToSimpleConnectors;
    ConMap dualConnectors;
+   vector<SmartPtr<GraphicalItem>> vcConVec;
    //check all layers used in this pcb and put them into map
    for(auto& vcCon:*vcCons)
    {
@@ -2108,6 +2124,9 @@ void PcBoard ::constructPcbLayout()
          pushIntoMappedVector(dualConnectors,id1,vcCon.second);
          pushIntoMappedVector(dualConnectors,id2,vcCon.second);
       }
+      //for 2nd version of constructPcbLayout
+      vcConVec.push_back(vcCon.second);
+
 /*
       auto lAddCon = [&vcCon](ConMap& m,BOARD_LEVEL_ID id)
       {
@@ -2181,17 +2200,25 @@ void PcBoard ::constructPcbLayout()
          cout<<"Vc conitem name="<<item->getName()<<endl;
       }
    }
-
+/*
    pcbAutoConstrutor.constructPcbLayout(boardLayers,levelToSimpleConnectors,
                                                     dualConnectors,
-                                                    m_schemData.m_width * minGraularity,
-                                                    m_schemData.m_height * minGraularity,
+                                                    static_cast<int>(m_schemData.m_width * minGraularity),
+                                                    static_cast<int>(m_schemData.m_height * minGraularity),
                                                     bestProc,multiplates,
                                                     setOfSuccessCons);
+*/
+   pcbAutoConstrutor.constructPcbLayout2(boardLayers,vcConVec,
+                                                    static_cast<int>(m_schemData.m_width * minGraularity),
+                                                    static_cast<int>(m_schemData.m_height * minGraularity),
+                                                    bestProc,multiplates,
+                                                    setOfSuccessCons);
+
+
    if(bestProc.size() > 0)
    {
 
-      ResultsAutoDlg dlgRes(this,bestProc,vcCons);
+      ResultsAutoDlg dlgRes(this,bestProc,vcCons,setOfSuccessCons);
 
       m_myWidget->getUndoStack()->push(new AutoCommandItem(std::move(bestProc), std::move(multiplates),
                                                            std::move(setOfSuccessCons),this));
@@ -2201,7 +2228,7 @@ void PcBoard ::constructPcbLayout()
       dlgRes.exec();
 
    }
-   int numOfRest = boardLayers.getLayer(BOARD_LEVEL_ID::LEVEL_VC)->getConnectItemsInLevel()->size();
+   auto numOfRest = boardLayers.getLayer(BOARD_LEVEL_ID::LEVEL_VC)->getConnectItemsInLevel()->size();
    char msg1[128];
    sprintf(msg1,"%d of %d connectors were not constructed",numOfRest,numOfConnectors);
    QMessageBox msgBox1(QMessageBox::Warning,"Warning",

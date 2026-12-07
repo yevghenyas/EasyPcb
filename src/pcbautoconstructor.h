@@ -31,6 +31,10 @@ class PcbAutoConstructor
     short progrValue{0};
     std::atomic<bool> continueProcess{true};
     std::atomic<short> progrCounter{0};
+
+    int selectBestFromPartial(vector<vector<UniCoord> >& res , int x,int y);
+    void inline clearBoard(PcbLayoutVec& board,bool bCompletely);
+
 public:
     PcbAutoConstructor(QWidget *p,const float fConWidth,
                        const vector<BOARD_LEVEL_ID>& l,
@@ -48,6 +52,15 @@ public:
                                                 set<ITEM_ID>& idOfSuccVcCons //output
                                                  );
 
+    void constructPcbLayout2(BoardLayersWrapper& boardLayers,                                 //input
+                                                vector<SmartPtr<GraphicalItem>>& simpleVcCons,//input
+                                                const int w,const int h,                      //input
+                                                ConstructedLayer& result,//output
+                                                map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
+                                                set<ITEM_ID>& idOfSuccVcCons //output
+                                                 );
+
+
     int constructPcbLayoutInternal(BoardLayersWrapper& boardLayers,                                 //input
                                                 ConMap& simleVcCons,                         //input
                                                 ConMap& dualVcCons,                          //input
@@ -56,6 +69,13 @@ public:
                                                 map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
                                                 set<ITEM_ID>& idOfSuccVcCons //output
                                                );
+    int constructPcbLayoutInternal2(BoardLayersWrapper& boardLayers,                                 //input
+                                    vector<SmartPtr<GraphicalItem>>& simpleVcCons,//input
+                                    const int w,const int h,                     //input
+                                    ConstructedLayer& result,//output
+                                    map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
+                                    set<ITEM_ID>& idOfSuccVcCons //output
+                                   );
 
     ConstructedLayer constructOneLayer(BoardLayer& boardLayer,
                                                            vector<SmartPtr<GraphicalItem>>& vcCons,
@@ -78,6 +98,14 @@ public:
                    VecIndex xi, VecIndex yi,
                    VecIndex bx, VecIndex by,
                    const set<ITEM_ID>& ids);
+/*
+    map<string,ITEM_ID> checkCellForConnectedItems(PcbLayoutVec& m,
+                                    map<int,SmartPtr<GraphicalItem>>& itemsMap,
+                                    BoardLayersWrapper& boardLayers);
+*/
+    void checkCellForConnectedItems(PcbLayoutVec& m,
+                                    map<int,SmartPtr<GraphicalItem>>& itemsMap,
+                                    BoardLayersWrapper& boardLayers,set<ITEM_ID>& ids);
     bool lee(vector<vector<int> >& grid,
              int W,int H, //grid dimemsions
              VecIndex ax, VecIndex ay, VecIndex bx, VecIndex by, //start and end coordinates
@@ -92,7 +120,6 @@ public:
         VecIndex bx, VecIndex by, // end coordinates
         set<ITEM_ID> ids,LeeConstrPathStrategy& strategyClass,
                          bool& bReturnPartial);
-    void f(BoardLayersWrapper& boardLayers);
 
     //calculates copper density per number of cells
     vector<vector<float> > calculateCopperDensity(int cellNumber,PcbLayoutVec& vec);

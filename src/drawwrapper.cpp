@@ -64,17 +64,20 @@ void DrawWrapper::drawRectPackageF(QPainter& p,QColor& c,ITEMS_ORIENTATION type,
    {
       int xi = static_cast<int>(PIXELS_PER_MM * (x - width/2) * zoom/zoom_d);
       int yi = static_cast<int>( PIXELS_PER_MM * (y - height/2) * zoom/zoom_d);
-      int wi = static_cast<int>(PIXELS_PER_MM * (width - pklnwf) * zoom/zoom_d);
-      int hi = static_cast<int>(PIXELS_PER_MM * (height - pklnwf) * zoom/zoom_d);
+//      int wi = static_cast<int>(PIXELS_PER_MM * (width - pklnwf) * zoom/zoom_d);
+//      int hi = static_cast<int>(PIXELS_PER_MM * (height - pklnwf) * zoom/zoom_d);
+      int wi = static_cast<int>(PIXELS_PER_MM * width  * zoom/zoom_d);
+      int hi = static_cast<int>(PIXELS_PER_MM * height * zoom/zoom_d);
       p.drawRect(xi,yi,wi,hi);
    }
    else
    {
       int xi = static_cast<int>(PIXELS_PER_MM * (x - height/2) * zoom/zoom_d);
       int yi = static_cast<int>(PIXELS_PER_MM * (y - width/2) * zoom/zoom_d);
-      int wi = static_cast<int>(PIXELS_PER_MM * (height - pklnwf) * zoom/zoom_d);
-      int hi = static_cast<int>(PIXELS_PER_MM * (width - pklnwf) * zoom/zoom_d);
-
+//      int wi = static_cast<int>(PIXELS_PER_MM * (height - pklnwf) * zoom/zoom_d);
+//      int hi = static_cast<int>(PIXELS_PER_MM * (width - pklnwf) * zoom/zoom_d);
+      int wi = static_cast<int>(PIXELS_PER_MM * height * zoom/zoom_d);
+      int hi = static_cast<int>(PIXELS_PER_MM * width * zoom/zoom_d);
       p.drawRect(xi,yi,wi,hi);
    }
 
@@ -352,6 +355,10 @@ void DrawWrapper::drawRectPlateF(QPainter& p, QColor& c, ITEMS_ORIENTATION type,
                  static_cast<int>(PIXELS_PER_MM * w * zoom/zoom_d),
                  static_cast<int>(PIXELS_PER_MM * h * zoom/zoom_d));
       p.fillRect(rect,c);
+      auto xw = rect.width();
+      auto xh = rect.height();
+      auto xx = rect.x();
+      auto xy = rect.y();
    }
    else
    {
@@ -832,21 +839,23 @@ void DrawWrapper::drawHorText(QPainter& p, const QColor& c, QString& text,int fo
     QScreen* pScreen = QGuiApplication::primaryScreen();
     auto ratioX = pScreen->physicalDotsPerInchX()/72;
     auto ratioY = pScreen->physicalDotsPerInchY()/72;
-    auto dx = castFloatToInt(text.length() * (fontSize * static_cast<float>(ratioX) * zoom)/2 + 1);
-    auto dy = castFloatToInt((fontSize * static_cast<float>(ratioY) * zoom)/2 + 1);
-    cout<<"dy="<<dy<<endl;
+    auto dx = castFloatToInt(text.length() * (fontSize + 4) / static_cast<float>(ratioX)/2 + 1);
+    auto dy = castFloatToInt((fontSize * static_cast<float>(ratioY))/2 + 1);
     auto x = static_cast<int>(centerX * zoom * PIXELS_PER_MM);
     auto y = static_cast<int>(centerY * zoom * PIXELS_PER_MM);
     if(x - dx < 0)
         x = dx;
-    if(y - dy < 0)
-        y = dy;
+    if(y - 3 * dy < 0)
+        y += 3 * dy;
     QPen pen;
     pen.setColor(c);
     pen.setStyle(Qt::PenStyle::SolidLine);
     p.setPen(pen);
     p.drawText(x - dx,
-               y - dy,2 * dx,3 * dy  ,Qt::AlignCenter | Qt::AlignVCenter,text);
+               y - 3 * dy,2 * dx,3 * dy  ,Qt::AlignHCenter | Qt::AlignTop,text);
+
+//    p.drawText(x - dx,
+//               y - 3 * dy,2 * dx,3 * dy  ,Qt::AlignHCenter | Qt::AlignTop,text);
 
 }
 

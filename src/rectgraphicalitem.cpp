@@ -49,7 +49,7 @@ void RectGraphicalItem::paintItemIntoBuffer(float difX,float difY,QPainter& p, Q
    DrawWrapper::drawRectPlateF(p,c,m_type,x1 + difX,
                                           y1 + difY,
                                            m_w,m_h,zoom,zoom_d);
-   if(strlen(name) > 0)
+   if(strlen(name) > 0 && c != Qt::black)
    {
       QString str(name);
       QColor c_text(Qt::GlobalColor::lightGray);
@@ -198,7 +198,7 @@ GraphicalItem* RectGraphicalItem::isConnectable(PointF& pt,BOARD_LEVEL_ID layerI
 //   cout<<"pt x="<<pt.x()<<"y="<<pt.y()<<"m_x="<<m_x<<"m_y="<<m_y<<endl;
    if(m_level == layerId)
    {
-      cout<<"level="<<m_level<<" ====="<<name<<endl;
+//      cout<<"level="<<m_level<<" ====="<<name<<endl;
       if (isPointInF(pt.x(),pt.y(),LEVEL_ALL))
       {
          float x1,y1;

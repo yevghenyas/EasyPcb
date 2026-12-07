@@ -18,11 +18,12 @@ class ResultsAutoDlg : public QDialog
    const multimap<QString,SmartPtr<GraphicalItem>> m_BestProc;
    QString selConnectorName;
    map<QString,QString> m_NameToId;
+
+   void selectConstrCons(const QString& key, bool bSelect);
 public:
    ResultsAutoDlg(QWidget *parent,const multimap<QString,SmartPtr<GraphicalItem>>& bestProc,
-                  map<QString,SmartPtr<GraphicalItem>> *vcCons);
+                  map<QString,SmartPtr<GraphicalItem>> *vcCons,set<ITEM_ID>& succededIds);
    virtual void accept();
-   void selectConstrCons(const QString& key, bool bSelect);
 public slots:
    void showConstructedConnectors();
 };

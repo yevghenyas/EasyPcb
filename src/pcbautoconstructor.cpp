@@ -6,6 +6,7 @@
 #include <future>
 using namespace std::chrono;
 
+//#define _VIZUALIZE
 
 PcbAutoConstructor::PcbAutoConstructor(QWidget *p,const float fWidth,
                                        const vector<BOARD_LEVEL_ID>& l,
@@ -70,16 +71,96 @@ vector<BOARD_LEVEL_ID> PcbAutoConstructor::prepareLayersForAuto(ConMap& simpleVc
    std::sort(levels.begin(),levels.end(),comp);
    return levels;
 }
+//map<string,ITEM_ID> PcbAutoConstructor::checkCellForConnectedItems(PcbLayoutVec& m,map<int,SmartPtr<GraphicalItem>>& itemsMap,
+//                                                    BoardLayersWrapper& boardLayers)
 
+void PcbAutoConstructor::checkCellForConnectedItems(PcbLayoutVec& m,map<int,SmartPtr<GraphicalItem>>& itemsMap,
+                                                    BoardLayersWrapper& boardLayers,set<ITEM_ID>& ids)
+{
+//   map<string,ITEM_ID> ids;
+   for(auto& item:itemsMap)
+   {
+      auto coordX = item.second->abs_x();
+      auto coordY = item.second->abs_y();
+      //find position in m
+      auto pt = getCellCoordForPoint(coordX,coordY,fConWidth);
+      auto startX = pt.x() - 1;
+      auto startY = pt.y() - 1;
+      auto endX = pt.x() + 1;
+      auto endY = pt.y() + 1;
+      auto bContinue = true;
+      auto val = WALL - item.second->getID();
+      for(int k = 1; k < 25 && bContinue;++k )
+      {
+         for(auto i = startX ; i < endX ; ++i)
+         {
+            for(auto j = startY ; j < endY ; ++j)
+            {
+               PcbLayoutVec::size_type ix = static_cast<PcbLayoutVec::size_type>(i);
+               PcbLayoutVec::size_type jy = static_cast<PcbLayoutVec::size_type>(j);
+               ITEM_ID valPrev = WALL - m[jy][ix];
+               if(m[jy][ix] < WALL && m[jy][ix] != val && item.second->isPointInF(fConWidth * i,fConWidth * j ,item.second->getLevel()))
+               {
+//                  ids[UniCoord::toString(ix,jy)] = m[jy][ix];
+                  if(ids.find(valPrev) == ids.end())
+                  {
+                     ids.insert(valPrev);
+                     cout<<"Inserted = "<<valPrev<<endl;
+                  }
+               }
+               else if(m[jy][ix] < WALL && m[jy][ix] != val &&
+                       (ids.find(WALL - m[jy - 1][ix]) != ids.end() ||
+                        ids.find(WALL - m[jy][ix - 1]) != ids.end() ||
+                        ids.find(WALL - m[jy + 1][ix]) != ids.end() ||
+                        ids.find(WALL - m[jy][ix + 1]) != ids.end()))
+               {
+//                  ids[UniCoord::toString(ix,jy)] = m[jy][ix];
+                  if(ids.find(valPrev) == ids.end() )
+                  {
+                     ids.insert(valPrev);
+                     cout<<"Inserted = "<<valPrev<<endl;
+                  }
+               }
+            }
+         }
+         bContinue = false;
+         if(startX > 1)
+         {
+            --startX;
+            bContinue = true;
+         }
+         if(startY > 1)
+         {
+            --startY;
+            bContinue = true;
+         }
+         if(endX < static_cast<int>(m.at(0).size() - 1))
+         {
+            ++endX;
+            bContinue = true;
+         }
+         if(endY < static_cast<int>(m.size() - 1))
+         {
+            ++endY;
+            bContinue = true;
+         }
+      }
+   }
+}
+
+//m - pcb layout grid for a layer
+//items - items in this layer
+//ids - ids of items the vcCon is connected to
 
 template <typename Container>
 bool PcbAutoConstructor::fillPcb(PcbLayoutVec& m,Container* items,set<ITEM_ID>& ids,
-                         VecIdsInc ,VecIdsInc cl,BOARD_LEVEL_ID layer)
+                         VecIdsInc ,VecIdsInc ,BOARD_LEVEL_ID layer)
 {
     using PcbVectorIndex = std::vector<ITEM_ID>::size_type;
-    auto layerId = BOARD_LEVEL_ID::LEVEL_A;
+//    auto layerId = BOARD_LEVEL_ID::LEVEL_A;
     for(auto& item:*items)
     {
+
 //       if(ids.find(item.second->getID()) != ids.end())
 //          continue;
        PointF top;
@@ -89,6 +170,7 @@ bool PcbAutoConstructor::fillPcb(PcbLayoutVec& m,Container* items,set<ITEM_ID>& 
        float fWidth = fConWidth;
        auto lambda = [fWidth,&top,&bottom,ids](GraphicalItem *item,PcbLayoutVec& pcb)
        {
+          cout<<typeid (item).name()<<endl;
           PointF pt = item->getArea();
           float x = item->abs_x();
           float y = item->abs_y();
@@ -142,16 +224,29 @@ bool PcbAutoConstructor::fillPcb(PcbLayoutVec& m,Container* items,set<ITEM_ID>& 
        {
           auto children = pc->getChildren();
           for(auto& ch:*children)
-             if(ch->getLevel() == layerId)
+             if(ch->getLevel() == layer)
                 lambda(ch.get(),m);
        }
        else
        {
-          if(layer == LEVEL_ALL || item.second->getLevel() == layer)
+          auto itemLayer = item.second->getLevel();
+          if(layer == LEVEL_ALL || itemLayer == layer)
              lambda(item.second.get(),m);
        }
    }
    return false;
+}
+
+void PcbAutoConstructor::clearBoard(PcbLayoutVec& board,bool bCompletely)
+{
+   for(VecIdsInc ln = 0; ln < board.size(); ++ln)
+   {
+      for(VecIdsInc cl = 0; cl < board[0].size(); ++cl)
+      {
+         if(bCompletely || board[ln][cl] > 0)
+            board[ln][cl] = ID_NONE;
+      }
+   }
 }
 
 void PcbAutoConstructor::createPointsForLineFromLeePath(vector<PointF>& points,
@@ -188,9 +283,9 @@ void PcbAutoConstructor::createPointsForLineFromLeePath(vector<PointF>& points,
                                                vector<UniCoord>& pxy)
 {
     auto len = pxy.size();
-    for(int i = 0; i < len; ++i)
-        if(pxy[i].coord.x < 0 || pxy[i].coord.x < 0)
-            cout<<"negative coord"<<endl;
+//    for(size_t i = 0; i < len; ++i)
+//        if(pxy[i].coord.x < 0 || pxy[i].coord.x < 0)
+//            cout<<"negative coord"<<endl;
     points.push_back(PointF(pxy[0].coord.x * fConWidth + fConWidth/2,
                      pxy[0].coord.y * fConWidth + fConWidth/2));
     if(len == 1)
@@ -274,7 +369,10 @@ bool PcbAutoConstructor::checkCell(vector<vector<int> >& grid,
 
    //now add the cell to list and mark the pcb appropriately
    if(j == v->size() - 1)
+   {
+      cout<< "Check cell Exception"<<endl;
       throw logic_error("the memory for vector is exceeded");
+   }
    grid[yi][xi] = step_num;
    v->at(j++) = UniCoord(static_cast<char16_t>(xi),
                          static_cast<char16_t>(yi));
@@ -287,7 +385,7 @@ bool PcbAutoConstructor::checkCell(vector<vector<int> >& grid,
 vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
     VecIndex ax, VecIndex ay, // start and
     VecIndex bx, VecIndex by, // end coordinates
-    set<ITEM_ID> ids,//ids of items already placed on pcb
+    set<ITEM_ID> ids,//ids of items in cells that should be interpreted as empty
     LeeConstrPathStrategy& strategyClass, //strategy for selecting next point on another layer
     bool& bReturnPartial) //indicates that even not completed path should be returned
 {
@@ -302,12 +400,18 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
    size_t  step_num = 0;
    auto bContinue = true;
    grid[ay][ax] = static_cast<int>(step_num);
+   cout<<"ax="<<ax<<" ay="<<ay<<" bx="<<bx<<" by="<<by<<endl;
+   auto vv = 0;
    while (true)
-   {
+   {    
       for(auto indexX = x_l; indexX <= x_h; ++indexX)
       {
          for(auto indexY = y_l; indexY <= y_h; ++indexY)
-         {  
+         {
+//            if(indexX == bx && indexY == by)
+//            {
+//               cout<<"found grid[indexY][indexX]="<<WALL - grid[indexY][indexX]<<endl;
+//            }
             if(grid[indexY][indexX] == static_cast<int>(step_num) - 1)
             {
                if(indexX == bx && indexY == by)
@@ -315,8 +419,9 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
                   step_num = static_cast<size_t>(grid[by][bx]);
                   bFound = true;
                }
+
                auto l = [&grid,&ids,sizeX,sizeY](size_t ix,size_t iy){
-                  //check if close to this cell is not occupied by other items
+                  //check if the cells close to this on are not occupied by other items
                   if(ix > 1)
                      if(grid[iy][ix - 1] < WALL && ids.find(WALL - grid[iy][ix - 1]) == ids.end())
                         return false;
@@ -337,6 +442,7 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
                //mark cells after checks with step_num
                if(indexX > 0)
                {
+//                     cout<<"WALL - grid[indexY][indexX - 1]) "<<WALL - grid[indexY][indexX - 1]<<endl;
                   bool bInConItem = (grid[indexY][indexX - 1] < WALL &&
                           ids.find(WALL - grid[indexY][indexX - 1]) != ids.end());
                   if(bInConItem || (grid[indexY][indexX - 1] == EMPTY &&
@@ -349,6 +455,7 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
                }
                if(indexY > 0)
                {
+//                     cout<<"WALL - grid[indexY - 1][indexX]) "<<WALL - grid[indexY - 1][indexX]<<endl;
                   bool bInConItem = (grid[indexY - 1][indexX] < WALL &&
                            ids.find(WALL - grid[indexY - 1][indexX]) != ids.end());
 
@@ -362,6 +469,7 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
                }
                if(indexX < sizeX - 1)
                {
+//                     cout<<"WALL - grid[indexY][indexX + 1]) "<<WALL - grid[indexY][indexX + 1]<<endl;
                   bool bInConItem = (grid[indexY][indexX + 1] < WALL &&
                            ids.find(WALL - grid[indexY][indexX + 1]) != ids.end());
 
@@ -376,6 +484,7 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
 
                if(indexY < sizeY - 1)
                {
+//                     cout<<"WALL - grid[indexY + 1][indexX]) "<<WALL - grid[indexY + 1][indexX]<<endl;
                   bool bInConItem = (grid[indexY + 1][indexX] < WALL &&
                           ids.find(WALL - grid[indexY + 1][indexX]) != ids.end());
                   if(bInConItem || (grid[indexY + 1][indexX] == EMPTY && l(indexX,indexY + 1)))
@@ -413,13 +522,31 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
 
       bContinue = false;
       ++step_num;
-//      cout<<"step="<<step_num<<endl;
-      if(step_num > 200)
-         break;
+      cout<<"step="<<step_num<<endl;
+//      if(step_num > 300)
+//      {
+//#ifdef _VIZUALIZE
+      if(vv == 1)
+      {
+         auto w = 320;
+         auto h = 240;
+         AutoDlg dlg(&grid,w,h,ax,ay,bx,by);
+         dlg.exec();
+      }
+//#endif
+//         break;
+//      }
    }
-//   AutoDlg dlg(&grid,w,h,ax,ay,bx,by);
-//   dlg.exec();
-
+/*
+   AutoDlg dlg(&grid,320,240,ax,ay,bx,by);
+   dlg.exec();
+   auto volatile z = 1;
+   if(z == 2)
+   {
+      AutoDlg dlg1(strategyClass.getLayerNext(),320,240,ax,ay,bx,by);
+       dlg1.exec();
+   }
+*/
    auto construct_path = [&step_num,&grid,&result,sizeX,sizeY](int xx,int yy)
    {
       cout<<"construct_path start"<<endl;
@@ -469,7 +596,14 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
    }
    else if(bReturnPartial)
    {
-      auto step_num_partial = strategyClass.calculateStepNum(ax,ay,bx,by,x_l,x_h,y_l,y_h,grid);
+      int bxTmp = bx;
+      int byTmp = by;
+      auto step_num_partial = strategyClass.calculateStepNum2(ax,ay,
+                                                              bxTmp,
+                                                              byTmp,x_l,x_h,y_l,y_h);
+      bx = bxTmp;
+      by = byTmp;
+      cout<<"step_num_partial="<<step_num_partial<<endl;
 /*
       //try to construct the part of the shortest path
       auto min_l = std::hypot(abs(static_cast<int>(bx-ax)),abs(static_cast<int>(by-ay)));
@@ -515,7 +649,7 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
    cout<<"lee end"<<endl;
    return result;
 }
-
+//deprecated
 bool PcbAutoConstructor::lee(vector<vector<int> >& grid,
          int W,int H, //grid dimemsions
          VecIndex ax, VecIndex ay, VecIndex bx, VecIndex by, //start and end coordinates
@@ -628,8 +762,23 @@ bool PcbAutoConstructor::lee(vector<vector<int> >& grid,
       return false;
 }
 
+int PcbAutoConstructor::selectBestFromPartial(vector<vector<UniCoord> >& res,int x,int y)
+{
+   auto min_l = 99999;
+   size_t min_index;
+   for(size_t i = 0; i < res.size(); ++i)
+   {
+      auto l = std::hypot(x - res[i].at(res[i].size() - 1).coord.x,y - res[i].at(res[i].size() - 1).coord.y);
+      if (l < min_l)
+      {
+         min_l = static_cast<int>(l);
+         min_index = i;
+      }
+   }
+   return static_cast<int>(min_index);
+}
 
-ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
+ConstructedLayer PcbAutoConstructor:: constructOneLayer(BoardLayer& boardLayer,
                                                        vector<SmartPtr<GraphicalItem>>& vcCons,
                                                        ConstructedLayer& createdItems,
                                                        PcbLayoutVec& m,
@@ -686,9 +835,10 @@ ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
            if(!continueProcess)
                throw OperationAborted;
            //clear board before start
-           clearL();
+           //clearL();
+           clearBoard(m,true);
            ConnectorGraphicalItem* connector = static_cast<ConnectorGraphicalItem*>(vcCons[i].get());
-           cout<<"ID of connector:"<<connector->getID()<<endl;
+           cout<<"ID of connector:"<<connector->getID()<<" name="<<connector->getName()<<endl;
            //now we get items that this connector connects to
            set<ITEM_ID> ids;
            auto pMap = connector->getConnectedItems();
@@ -696,9 +846,9 @@ ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
               ids.insert(item.second->getID());
 
 
-           fillPcb(m,non_connector_items,ids,0,0);
-           fillPcb(m,connectors,ids,0,0);
-           fillPcb(m,&vcIdToConPoints,ids,0,0);
+           fillPcb(m,non_connector_items,ids,0,0,boardLayer.getLevel());
+           fillPcb(m,connectors,ids,0,0,boardLayer.getLevel());
+           fillPcb(m,&vcIdToConPoints,ids,0,0,boardLayer.getLevel());
            if(createdItems.size() > 0)
               fillPcb(m,&createdItems,ids,0,0,boardLayer.getLevel());
 
@@ -725,16 +875,15 @@ ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
            //********
            auto bReturnPartial = bProducePartial;
            auto result = PcbAutoConstructor::lee(m,
-                  static_cast<VecLayerInrementer>(ax),
-                  static_cast<VecLayerInrementer>(ay),
-                  static_cast<VecLayerInrementer>(bx),
-                  static_cast<VecLayerInrementer>(by),ids,
-                  strategyClass,
-                  bReturnPartial);
+                                                 static_cast<VecLayerInrementer>(ax),
+                                                 static_cast<VecLayerInrementer>(ay),
+                                                 static_cast<VecLayerInrementer>(bx),
+                                                 static_cast<VecLayerInrementer>(by),ids,
+                                                 strategyClass,
+                                                 bReturnPartial);
            if(result.size() > 0)
            {
               vector<PointF> points; 
-//                 createPointsForLineFromLeePath(points,px,py,len);
               createPointsForLineFromLeePath(points,result);
               //correct start and possibly end points for accuracy
               //****************************
@@ -768,11 +917,13 @@ ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
                  if(createdItems.size() > 0)
                     fillPcb(m,&createdItems,ids,0,0,boardLayer.getLevel());
 
+                 strategyClass.setStrategy(LEE_STRATEGY::SHORTEST_PATH);
                  auto result1 = PcbAutoConstructor::lee(m,
                                                         static_cast<VecLayerInrementer>(bx),
                                                         static_cast<VecLayerInrementer>(by),
                                                         static_cast<VecLayerInrementer>(result[result.size() - 1].coord.x),
-                                                        static_cast<VecLayerInrementer>(result[result.size() - 1].coord.y),ids,
+                                                        static_cast<VecLayerInrementer>(result[result.size() - 1].coord.y),
+                                                        ids,
                                                         strategyClass,
                                                         bReturnPartial);
                  createPointsForLineFromLeePath(points1,result1);
@@ -791,9 +942,13 @@ ConstructedLayer PcbAutoConstructor::constructOneLayer(BoardLayer& boardLayer,
 
               }
            }
-//           AutoDlg dlg(&m,w,h,ax,ay,bx,by);
-//           dlg.exec();
-          ++progrCounter;
+#ifdef _VIZUALIZE
+           auto w = 320;
+           auto h = 240;
+           AutoDlg dlg(&m,w,h,ax,ay,bx,by);
+           dlg.exec();
+#endif
+           ++progrCounter;
        }
        //store number of partial connectores for each sorting
        partialMap[index] = partialNum;
@@ -964,6 +1119,7 @@ int PcbAutoConstructor::constructPcbLayoutInternal(BoardLayersWrapper& boardLaye
                      i,iIterNum - iterationCounter + 1,oneLayer->first);
              bDataReady = true;
           }
+          //set layer density for the next layer
           if(std::next(oneLayer) != allVCons.end())
           {
              auto nextLayerDens = layersDensity.find(std::next(oneLayer)->first);
@@ -979,6 +1135,7 @@ int PcbAutoConstructor::constructPcbLayoutInternal(BoardLayersWrapper& boardLaye
                      i,iIterNum - iterationCounter + 1,oneLayer->first);
              bDataReady = true;
           }
+          //calculate and save layer density
           layersDensity[oneLayer->first] = calculateCopperDensity(
                                             LeeConstrPathStrategy::cellNumber,m);
           if(allVCons.size() == 1)
@@ -1141,27 +1298,307 @@ int PcbAutoConstructor::constructPcbLayoutInternal(BoardLayersWrapper& boardLaye
   return ret;
 }
 
-void PcbAutoConstructor::f(BoardLayersWrapper& boardLayers)
-{
 
+int PcbAutoConstructor:: constructPcbLayoutInternal2(BoardLayersWrapper& boardLayers,
+                                                    vector<SmartPtr<GraphicalItem>>& simpleVcCons,//input
+                                                    const int w,const int h,                     //input
+                                                    ConstructedLayer& result,//input/output
+                                                    map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
+                                                    set<ITEM_ID>& idOfSuccVcCons //output
+                                                           )
+{
+   VecLayerInrementer sizeX = static_cast<VecLayerInrementer>(w/fConWidth);
+   VecLayerInrementer sizeY = static_cast<VecLayerInrementer>(h/fConWidth);
+   map<BOARD_LEVEL_ID,PcbLayoutVec> mLayerToLayout;
+   //fill layouts with existing items
+   for(auto& layer:layers)
+   {
+      mLayerToLayout[layer] = PcbLayoutVec(sizeY,vector<ITEM_ID>(sizeX,ID_NONE));
+      clearBoard(mLayerToLayout.at(layer),true);
+      set<ITEM_ID> ids;
+      fillPcb(mLayerToLayout.at(layer),
+              boardLayers.getLayer(layer)->getConnectItemsInLevel(),
+              ids,0,0,layer);
+      fillPcb(mLayerToLayout.at(layer),
+              boardLayers.getLayer(layer)->getItemsInLevel(),
+              ids,0,0,layer);
+
+      fillPcb(mLayerToLayout.at(layer),
+                    &result,
+                    ids,0,0,layer);
+   }
+   vector<UniCoord> px((sizeX + sizeY) * 2,ID_NONE);
+   vector<UniCoord> py((sizeX + sizeY) * 2,ID_NONE);
+   map<QString,vector<PointF> > mapOfLinesData;
+   int ret = 0; //0 - means success
+   LeeConstrPathStrategy leeStrategy(LEE_STRATEGY::LOWEST_COPPER_DENSITY);
+   map<BOARD_LEVEL_ID, vector<vector<float> > > layersDensity;
+   vector<SmartPtr<GraphicalItem>> vcConsCopy;
+   leeStrategy.setLayout(&mLayerToLayout); 
+   vector<vector<UniCoord>> resConnector;
+   ConstructedLayer createdItems;
+//   auto iterationMax = 4;
+   try
+   {
+       auto createMP = [fConWidth = fConWidth](PointF& pt,vector<BOARD_LEVEL_ID>&& layers)
+                       {
+                          return ItemsFactory::createRoundMultiPlate(pt.x(),pt.y(),fConWidth * 2,0.2f,std::move(layers),
+                                                                     ID_NONE,1,1);
+                       };
+      auto counter = 0;
+      for(auto& vcCon:simpleVcCons)
+      {
+//         if(counter > 0)
+//            break;
+         leeStrategy.setStrategy(LEE_STRATEGY::SHORTEST_PATH);
+         ConnectorGraphicalItem* connector = static_cast<ConnectorGraphicalItem*>(vcCon.get());
+         cout<<"ID of connector:"<<connector->getID()<<" name="<<connector->getName()<<endl;
+         //to begin with current layer of first connected item
+         auto layerCurrentIter = std::find(layers.begin(),layers.end(),connector->getConnectedItems()->begin()->second->getLevel());
+         //now we get items that this connector connects to
+         auto pMap = connector->getConnectedItems();
+         set<ITEM_ID> ids;
+
+         for(auto& item:*pMap)
+         {
+            ids.insert(item.second->getID());
+            cout<<"Inserted ID="<<item.second->getID()<<" layer="<<item.second->getLevel()<<endl;
+            if(item.second->getParent() != nullptr)
+            {
+               auto pMp = static_cast<MultiplateGraphicalItem*>(item.second->getParent());
+               if(pMp != nullptr)
+               {
+                  ids.insert(pMp->getFirstPlate()->getID());
+                  cout<<"Inserted ID="<<pMp->getFirstPlate()->getID()<<" layer="<<pMp->getFirstPlate()->getLevel()<<endl;
+                  ids.insert(pMp->getSecondPlate()->getID());
+                  cout<<"Inserted ID="<<pMp->getSecondPlate()->getID()<<" layer="<<pMp->getSecondPlate()->getLevel()<<endl;
+               }
+            }
+         }
+
+         //clear after the previous vcCon
+         for(auto layer:layers)
+            clearBoard(mLayerToLayout.at(layer),false);
+
+         //fill with the items created during previous step
+         for(auto layer:layers)
+            fillPcb(mLayerToLayout.at(layer),
+                       &createdItems,
+                       ids,0,0,layer);
+         //drop them off ???????
+         createdItems.clear();
+         auto bSwapFirstAndLast = true;
+         for(auto k = 0; k < 2 && bSwapFirstAndLast; ++k) //swap start and end point for a second attempt
+         {
+         Rect rect{-1,-1,-1,-1};
+         auto iterationCount = 0;
+         while(iterationCount < iIterNum)
+         {
+//            fillPcb(mLayerToLayout.at(layerCurent.first),pMap,ids,0,0,layerCurent.first);
+            //set the items from previous step and also the items that connect to them as
+            //opaque for the constructed connector
+            auto w = 320;
+            auto h = 240;
+            {
+#ifdef _VIZUALIZE
+               AutoDlg dlg(&mLayerToLayout.at(*layerCurrentIter),w,h,0,0,0,0);
+               dlg.exec();
+#endif
+            }
+//            set<ITEM_ID> idsReplaced;
+//            checkCellForConnectedItems(mLayerToLayout.at(*layerCurrentIter),*pMap,boardLayers,idsReplaced);
+//            ids.insert(idsReplaced.begin(),idsReplaced.end());
+            //prepare start and end points of constructed physical c onnector
+            int ax,ay,bx,by;
+            if(rect.x1 < 0)
+            {
+               PointF startPoint = k == 0 ? connector->getFirstPoint() : connector->getLastPoint();
+               PointF endPoint = k == 0 ? connector->getLastPoint() : connector->getFirstPoint();
+               ax = static_cast<int>(startPoint.x()/fConWidth);
+               ay = static_cast<int>(startPoint.y()/fConWidth);
+               bx = static_cast<int>(endPoint.x()/fConWidth);
+               by = static_cast<int>(endPoint.y()/fConWidth);
+               auto ubx = static_cast<size_t>(bx);
+               auto uby = static_cast<size_t>(by);
+               //this is important.In the situation when > 1 items occupy the same cell
+               //set the value of connected item.
+               auto val = WALL - pMap->at(static_cast<int>(connector->getPoints()->size()) - 1)->getID();
+               auto prevVal = mLayerToLayout.at(*layerCurrentIter)[uby][ubx];
+               if(prevVal < WALL)
+                  ids.insert(WALL - prevVal);
+               mLayerToLayout.at(*layerCurrentIter)[uby][ubx] = val;
+            }
+            else
+            {
+               ax = rect.x1;
+               ay = rect.y1;
+               bx = rect.x2;
+               by = rect.y2;
+            }
+            auto bProducePartial = layers.size() > 1;
+
+            {
+#ifdef _VIZUALIZE
+               AutoDlg dlg(&mLayerToLayout.at(*layerCurrentIter),w,h,ax,ay,bx,by);
+               dlg.exec();
+#endif
+            }
+            leeStrategy.setLayerCurrent(*layerCurrentIter);
+            leeStrategy.setIDsConnected(&ids);
+            auto layerIDiterTemp = layerCurrentIter;
+            ++layerIDiterTemp;
+            layerIDiterTemp != layers.end() ? leeStrategy.setLayerNext(*layerIDiterTemp) :
+                                              leeStrategy.setLayerNext(*layers.begin());
+            auto res = PcbAutoConstructor::lee(mLayerToLayout.at(*layerCurrentIter),
+                                                  static_cast<VecLayerInrementer>(ax),
+                                                  static_cast<VecLayerInrementer>(ay),
+                                                  static_cast<VecLayerInrementer>(bx),
+                                                  static_cast<VecLayerInrementer>(by),ids,
+                                                  leeStrategy,
+                                                  bProducePartial);
+            {
+#ifdef _VIZUALIZE
+               AutoDlg dlg(&mLayerToLayout.at(*layerCurrentIter),w,h,ax,ay,bx,by);
+               dlg.exec();
+#endif
+            }
+            resConnector.push_back(std::move(res));
+
+            //restore replaced items' IDS
+            map<QString,SmartPtr<GraphicalItem>> itemsToRestore;
+/*
+            for(auto id:idsReplaced)
+            {
+               auto sId = QString::number(id);
+               SmartPtr<GraphicalItem> ptr;
+               boardLayers.getLayer(*layerCurrentIter)->getItem(sId,ptr);
+               if(ptr.get() != nullptr)
+                  itemsToRestore[std::move(sId)] = ptr;
+            }
+*/
+/*
+            for(auto& item:idsReplaced)
+            {
+               auto tempCoord = UniCoord::fromString(item.first);
+               mLayerToLayout.at(*layerCurrentIter)[tempCoord.coord.y][tempCoord.coord.x] = item.second;
+            }
+*/
+            fillPcb(mLayerToLayout.at(*layerCurrentIter),
+                    &itemsToRestore,
+                    ids,0,0,*layerCurrentIter);
+            clearBoard(mLayerToLayout.at(*layerCurrentIter),false);
+            if(bProducePartial)
+            {
+               auto& tmp = resConnector.at(resConnector.size() - 1);
+               rect.x1 = tmp.at(tmp.size() - 1).coord.x;
+               rect.y1 = tmp.at(tmp.size() - 1).coord.y;
+               rect.x2 = bx;
+               rect.y2 = by;
+            }
+            else
+            {
+               idOfSuccVcCons.insert(vcCon->getID());
+               break;
+            }
+            //
+            // move to the next layer and increment iteration counter
+            if(layerIDiterTemp == layers.end())
+            {
+               ++iterationCount;
+               layerCurrentIter = layers.begin();
+            }
+            else
+            {
+               ++layerCurrentIter;
+            }
+         }
+         //check if the operations for the vcCon are successful and prepare all data for the vcCon
+         if(idOfSuccVcCons.find(vcCon->getID()) != idOfSuccVcCons.end())
+         {
+            bSwapFirstAndLast = false;
+            //create connectors and multiplates if needed
+            auto currLayer = std::find(layers.begin(),layers.end(),connector->getConnectedItems()->begin()->second->getLevel());
+            BOARD_LEVEL_ID prevLayer = BOARD_LEVEL_ID::LEVEL_NONE;
+            auto strId = QString::number(vcCon->getID());
+            //create connectors and multiplates from the list(s) of points
+            for(vector<vector<PointF>>::size_type i = 0 ; i < resConnector.size(); ++i)
+            {
+               vector<PointF> points;
+               createPointsForLineFromLeePath(points,resConnector.at(i));
+               if(prevLayer != BOARD_LEVEL_ID::LEVEL_NONE)
+               {
+                  auto firstPt = PointF(points.at(0).x(),points.at(0).y());
+                  createdItems.insert(ConstructedLayer::value_type(strId,createMP(firstPt,{prevLayer,*currLayer})));
+               }
+               auto newCon = ItemsFactory::createConnector(&points,fConWidth,
+                                                        *currLayer,
+                                                        CONNECTOR_TYPE::BOARD,
+                                                        IDsGenerator::instance()->getNewID(),1,1);
+               createdItems.insert(ConstructedLayer::value_type(strId,newCon));
+               prevLayer = *currLayer;
+               if(++currLayer == layers.end())
+                  currLayer = layers.begin();
+            }
+            result.insert(createdItems.begin(),createdItems.end());
+            resConnector.clear();
+         }
+         }
+         ++counter;
+      }
+   }
+   catch (int e)
+   {
+      // 20 means aborted operation
+      ret = e;
+   }
+   return ret;
 }
+
+void PcbAutoConstructor::constructPcbLayout2(BoardLayersWrapper& boardLayers,                                 //input
+                                            vector<SmartPtr<GraphicalItem>>& simpleVcCons,//input
+                                            const int w,const int h,                      //input
+                                            ConstructedLayer& result,//output
+                                            map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
+                                            set<ITEM_ID>& idOfSuccVcCons //output
+                                             )
+{
+   constructPcbLayoutInternal2(
+                      boardLayers,simpleVcCons,
+                      w,h,result,mapOfMultiplates,
+                      idOfSuccVcCons);
+   return;
+}
+
+
 
 void PcbAutoConstructor::constructPcbLayout(BoardLayersWrapper& boardLayers,                                 //input
                                             ConMap& simleVcCons,                         //input
-                                            ConMap& dualVcCons,                          //input
+                                            ConMap& dualVcCons,                          //inpu
                                             const int w,const int h,                     //input
                                             ConstructedLayer& result,//output
                                             map<ITEM_ID,vector<SmartPtr<GraphicalItem>>>& mapOfMultiplates,//output
                                             set<ITEM_ID>& idOfSuccVcCons //output
                                             )
 {
+//#ifdef _VIZUALIZE
+/*
+   constructPcbLayoutInternal(
+                     boardLayers,simleVcCons,
+                     dualVcCons,w,h,result,mapOfMultiplates,
+                     idOfSuccVcCons);
+*/
+   constructPcbLayoutInternal2(
+                     boardLayers,simleVcCons.begin()->second,
+                     w,h,result,mapOfMultiplates,
+                     idOfSuccVcCons);
 
- //   constructPcbLayoutInternal(
-//                     boardLayers,simleVcCons,
-//                     dualVcCons,w,h,result,mapOfMultiplates,
+//   constructPcbLayoutInternal2(
+//                     boardLayers,(++simleVcCons.begin())->second,
+//                     w,h,result,mapOfMultiplates,
 //                     idOfSuccVcCons);
 
-//    return;
+   return;
+//#endif
    auto res = std::async(std::launch::async,&PcbAutoConstructor::constructPcbLayoutInternal,this,
                     std::ref(boardLayers),std::ref(simleVcCons),
                     std::ref(dualVcCons),w,h,std::ref(result),
@@ -1230,7 +1667,7 @@ vector<vector<float> > PcbAutoConstructor::calculateCopperDensity(int cellNumber
                if(indexX > static_cast<int>(vec.at(0).size()) ||
                   indexY > static_cast<int>(vec.size()) ||
                        vec[indexY][indexX] < EMPTY)
-                  sum += 1;
+                  ++sum;
             }
          }
          auto value = sum/static_cast<float>(cellNumber*cellNumber);

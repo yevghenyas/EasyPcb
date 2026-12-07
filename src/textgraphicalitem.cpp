@@ -44,7 +44,7 @@ TextGraphicalItem::TextGraphicalItem(float x,float y,QString& text,
  }
  ITEM_ID TextGraphicalItem::isRectOccupied(PointF& ,PointF& )
  {
-
+    return ID_NONE;
  }
  void TextGraphicalItem::paintItem(QPainter& p,QColor& c,int zoom,int zoom_d,BOARD_LEVEL_ID idLevel)
  {

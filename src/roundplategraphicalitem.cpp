@@ -109,7 +109,7 @@ void RoundPlateGraphicalItem::setY(float y)
 void RoundPlateGraphicalItem::paintInternal(QPainter& painter, QColor& c,PointF& point,int zoom,int zoom_d)
 {
    DrawWrapper::drawPlateF(painter,c,point.x(),point.y(),m_D,m_d,zoom,zoom_d);
-   if(strlen(name) > 0)
+   if(strlen(name) > 0 && c != Qt::black) //black - print mode
    {
       QString str(name);
       QColor c_text(Qt::GlobalColor::lightGray);

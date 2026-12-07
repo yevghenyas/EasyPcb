@@ -83,10 +83,10 @@ void Ruler::paintEvent(QPaintEvent* e)
           continue;
       int start = 9;
       //to draw 5mm ticks a bit larger
-      if(i%(5*PIXELS_PER_MM * k_zoom) == 0)
+      if(i%(5*static_cast<int>(PIXELS_PER_MM * k_zoom)) == 0)
          start -= 3;
       //to draw 10mm ticks the largest
-      if(i%(10*PIXELS_PER_MM * k_zoom) == 0)         
+      if(i%(10*static_cast<int>(PIXELS_PER_MM * k_zoom)) == 0)
          start = 0;
       //draw ticks
       if(type == TYPE_VERTICAL)

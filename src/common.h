@@ -217,7 +217,7 @@ static GeomCommonProps* makeTextGeom(int fntSize)
 #define ACTIVE_LEVELS_TEXT  "Active  levels :"
 #define VISIBLE_LEVELS_TEXT "Visible levels :"
 #define LINE_WIDTH 3
-#define PIXELS_PER_MM 10
+#define PIXELS_PER_MM 10.0f
 //#define MIN_GRAN 1/PIXELS_PER_MM
 #define CHIP_PLATE_D_EX 2.0f
 #define CHIP_PLATE_D_IN 0.7f
@@ -468,6 +468,16 @@ struct PointF
     operator QPoint(){return QPoint(static_cast<int>(m_x),static_cast<int>(m_y));}
 };
 
+struct Rect
+{
+   int x1{0};
+   int y1{0};
+   int x2{0};
+   int y2{0};
+   Rect(int xx1,int yy1,int xx2,int yy2) :
+       x1(xx1),y1(yy1),x2(xx2),y2(yy2)
+   {}
+};
 
 class IDsGenerator
 {
@@ -506,14 +516,13 @@ public:
    {
       m_lastID = 0;
    }
+   ITEM_ID getLastID(){return m_lastID;}
    static IDsGenerator* instance()
    {
       static shared_ptr<IDsGenerator> IDsGen_instance = make_shared<IDsGenerator>();
       return IDsGen_instance.get();
    }
 };
-
-
 
 static QPoint getCellCoordForPoint(PointF& pt,float step)
 {
@@ -526,6 +535,11 @@ static QPoint getCellCoordForPoint(PointF& pt,float step)
    return r;
 }
 
+static QPoint getCellCoordForPoint(float x,float y,float step)
+{
+   PointF pt(x,y);
+   return getCellCoordForPoint(pt,step);
+}
 
 
 struct VcConCunstrInfo
@@ -1329,6 +1343,19 @@ union UniCoord
       int16_t y;
    } coord;
    int32_t pos;
+   static string toString(int x,int y)
+   {
+      string res = std::to_string(x) + ":" + std::to_string(y);
+      return res;
+   }
+   static UniCoord fromString(const string& coord)
+   {
+      auto p = coord.find_first_of(':');
+      int x = stoi(coord.substr(0,p));
+      int y = stoi(coord.substr(p + 1));
+      UniCoord res(static_cast<int16_t>(x),static_cast<int16_t>(y));
+      return res;
+   }
 };
 
 
@@ -1601,10 +1628,17 @@ static void calculatePointsForPins(list<PointF>& pinsCoord,
 }
 
 using GridIndex = std::vector<ITEM_ID> ::size_type;
-
+/*
 constexpr GridIndex toGridIndex(int i) noexcept
 {
    return static_cast<GridIndex>(i);
+}
+*/
+template <typename T>
+constexpr auto inline toVecInd(int i) noexcept
+{
+   using vecInd = typename std::vector<T>::size_type;
+   return static_cast<vecInd>(i);
 }
 
 #endif // COMMONN_H
