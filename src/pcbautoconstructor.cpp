@@ -523,17 +523,14 @@ vector<UniCoord> PcbAutoConstructor::lee(vector<vector<int> >& grid,
       bContinue = false;
       ++step_num;
       cout<<"step="<<step_num<<endl;
-//      if(step_num > 300)
+//      if(step_num > )
 //      {
-//#ifdef _VIZUALIZE
-      if(vv == 1)
-      {
+#ifdef _VIZUALIZE
          auto w = 320;
          auto h = 240;
          AutoDlg dlg(&grid,w,h,ax,ay,bx,by);
          dlg.exec();
-      }
-//#endif
+#endif
 //         break;
 //      }
    }
