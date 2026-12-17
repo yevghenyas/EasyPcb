@@ -364,9 +364,7 @@ SmartPtr<GraphicalItem> FileReader::parseOneElem(QString& id,QString& type,
          {
             if(m_items.size() > 0)
             {
-               ITEM_ID itemId = id.toInt();
-               if(!itemId)
-                  id = ID_NONE;
+               ITEM_ID itemId = id.toInt() ? id.toInt() : ID_NONE;
                SmartPtr<GraphicalItem> pC;
                if(bMulti)
                {
@@ -380,8 +378,6 @@ SmartPtr<GraphicalItem> FileReader::parseOneElem(QString& id,QString& type,
                                                                     level,m_items,itemId);
                }
                static_cast<GenericGraphicalItemsContainer*>(pC.get())->setAsParent(container_is_parent,false);
-//               if()
-//               pC->setNa
                return pC;
             }
             else

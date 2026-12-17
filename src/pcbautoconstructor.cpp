@@ -1349,7 +1349,7 @@ int PcbAutoConstructor:: constructPcbLayoutInternal2(BoardLayersWrapper& boardLa
 //            break;
          leeStrategy.setStrategy(LEE_STRATEGY::SHORTEST_PATH);
          ConnectorGraphicalItem* connector = static_cast<ConnectorGraphicalItem*>(vcCon.get());
-         cout<<"ID of connector:"<<connector->getID()<<" name="<<connector->getName()<<endl;
+//         cout<<"ID of connector:"<<connector->getID()<<" name="<<connector->getName()<<endl;
          //to begin with current layer of first connected item
          auto layerCurrentIter = std::find(layers.begin(),layers.end(),connector->getConnectedItems()->begin()->second->getLevel());
          //now we get items that this connector connects to
@@ -1359,16 +1359,16 @@ int PcbAutoConstructor:: constructPcbLayoutInternal2(BoardLayersWrapper& boardLa
          for(auto& item:*pMap)
          {
             ids.insert(item.second->getID());
-            cout<<"Inserted ID="<<item.second->getID()<<" layer="<<item.second->getLevel()<<endl;
+//            cout<<"Inserted ID="<<item.second->getID()<<" layer="<<item.second->getLevel()<<endl;
             if(item.second->getParent() != nullptr)
             {
                auto pMp = static_cast<MultiplateGraphicalItem*>(item.second->getParent());
                if(pMp != nullptr)
                {
                   ids.insert(pMp->getFirstPlate()->getID());
-                  cout<<"Inserted ID="<<pMp->getFirstPlate()->getID()<<" layer="<<pMp->getFirstPlate()->getLevel()<<endl;
+//                  cout<<"Inserted ID="<<pMp->getFirstPlate()->getID()<<" layer="<<pMp->getFirstPlate()->getLevel()<<endl;
                   ids.insert(pMp->getSecondPlate()->getID());
-                  cout<<"Inserted ID="<<pMp->getSecondPlate()->getID()<<" layer="<<pMp->getSecondPlate()->getLevel()<<endl;
+//                  cout<<"Inserted ID="<<pMp->getSecondPlate()->getID()<<" layer="<<pMp->getSecondPlate()->getLevel()<<endl;
                }
             }
          }
@@ -1391,6 +1391,13 @@ int PcbAutoConstructor:: constructPcbLayoutInternal2(BoardLayersWrapper& boardLa
          auto iterationCount = 0;
          while(iterationCount < iIterNum)
          {
+            {
+               std::lock_guard<std::mutex> mGuard(dataM);
+               sprintf(autoStr,"Iteration:%d,constructing connector id:%d name:%s layer:",
+                       iIterNum - iterationCount + 1,vcCon->getID(),vcCon->getName(),*layerCurrentIter);
+               bDataReady = true;
+            }
+
 //            fillPcb(mLayerToLayout.at(layerCurent.first),pMap,ids,0,0,layerCurent.first);
             //set the items from previous step and also the items that connect to them as
             //opaque for the constructed connector
@@ -1541,6 +1548,7 @@ int PcbAutoConstructor:: constructPcbLayoutInternal2(BoardLayersWrapper& boardLa
          }
          }
          ++counter;
+         ++progrCounter;
       }
    }
    catch (int e)
@@ -1559,10 +1567,48 @@ void PcbAutoConstructor::constructPcbLayout2(BoardLayersWrapper& boardLayers,   
                                             set<ITEM_ID>& idOfSuccVcCons //output
                                              )
 {
-   constructPcbLayoutInternal2(
-                      boardLayers,simpleVcCons,
-                      w,h,result,mapOfMultiplates,
-                      idOfSuccVcCons);
+//   constructPcbLayoutInternal2(
+//                      boardLayers,simpleVcCons,
+//                      w,h,result,mapOfMultiplates,
+//                      idOfSuccVcCons);
+
+   auto res = std::async(std::launch::async,&PcbAutoConstructor::constructPcbLayoutInternal2,this,
+                    std::ref(boardLayers),std::ref(simpleVcCons),
+                    w,h,std::ref(result),
+                    std::ref(mapOfMultiplates),
+                    std::ref(idOfSuccVcCons));
+
+   progrValue += simpleVcCons.size() * (iIterNum + 1);
+
+   QProgressDialog progress("Processing connectors...",
+                            "Abort processing", 0, progrValue,m_parent);
+
+   progress.resize(640,480);
+   progress.setWindowModality(Qt::WindowModal);
+
+   while(res.wait_for(std::chrono::milliseconds(500)) != std::future_status::ready)
+   {
+      progress.setValue(progrCounter);
+      progress.repaint();
+      {
+         std::lock_guard<std::mutex> mGuard(dataM);
+         if(bDataReady)
+         {
+            progress.setLabelText(autoStr);
+            bDataReady = false;
+         }
+         if (progress.wasCanceled())
+         {
+            continueProcess.store(false);
+         }
+      }
+   }
+   if(res.get() == OperationAborted)
+   {
+      result.clear();
+      mapOfMultiplates.clear();
+   }
+
    return;
 }
 
